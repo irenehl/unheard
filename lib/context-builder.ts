@@ -5,9 +5,9 @@ import {
   type StoryContext,
 } from "@/lib/story-context";
 import {
-  CLAUDE_HAIKU,
-  getAnthropicClient,
-} from "@/lib/anthropic";
+  completeWithOpenAI,
+  OPENAI_CONTEXT_MODEL,
+} from "@/lib/openai-client";
 
 type ExtractedContextPayload = {
   subject?: Partial<StoryContext["subject"]>;
@@ -108,14 +108,9 @@ export async function extractContextFromTranscript(
     return existing;
   }
 
-  const client = getAnthropicClient();
-  if (!client) {
-    return heuristicExtract(trimmedTranscript, existing);
-  }
-
-  const response = await client.messages.create({
-    model: CLAUDE_HAIKU,
-    max_tokens: 800,
+  const raw = await completeWithOpenAI({
+    model: OPENAI_CONTEXT_MODEL,
+    maxTokens: 800,
     temperature: 0.2,
     system: `You extract structured oral-history context from one interview turn.
 Return ONLY valid JSON with this shape:
@@ -133,18 +128,14 @@ Rules:
 - quotes must be verbatim phrases from the user about the subject.
 - themes should be short labels like "migración", "maternidad", "trabajo".
 - depthDelta is 0-2 based on how much deeper this answer goes.`,
-    messages: [
-      {
-        role: "user",
-        content: `Existing context:\n${JSON.stringify(existing, null, 2)}\n\nLatest user turn:\n${trimmedTranscript}`,
-      },
-    ],
+    user: `Existing context:\n${JSON.stringify(existing, null, 2)}\n\nLatest user turn:\n${trimmedTranscript}`,
   });
 
-  const textBlock = response.content.find((block) => block.type === "text");
-  const parsed = textBlock?.type === "text"
-    ? parseJsonPayload<ExtractedContextPayload>(textBlock.text)
-    : null;
+  if (!raw) {
+    return heuristicExtract(trimmedTranscript, existing);
+  }
+
+  const parsed = parseJsonPayload<ExtractedContextPayload>(raw);
 
   if (!parsed) {
     return heuristicExtract(trimmedTranscript, existing);
@@ -172,17 +163,11 @@ export async function generateNextQuestion(
   context: StoryContext,
   suggestedNextFocus?: string
 ): Promise<string> {
-  const client = getAnthropicClient();
-
   const fallbackQuestion = buildFallbackQuestion(context, suggestedNextFocus);
 
-  if (!client) {
-    return fallbackQuestion;
-  }
-
-  const response = await client.messages.create({
-    model: CLAUDE_HAIKU,
-    max_tokens: 180,
+  const question = await completeWithOpenAI({
+    model: OPENAI_CONTEXT_MODEL,
+    maxTokens: 180,
     temperature: 0.6,
     system: `You write one oral-history interview question at a time.
 Rules:
@@ -192,28 +177,20 @@ Rules:
 - Match the language of existing quotes/facts (Spanish or English).
 - Do not summarize what the user said.
 - Return only the question text, no quotes or prefix.`,
-    messages: [
-      {
-        role: "user",
-        content: `Context:\n${JSON.stringify(context, null, 2)}\n\nSuggested focus: ${suggestedNextFocus ?? "none"}\n\nWrite the next best question.`,
-      },
-    ],
+    user: `Context:\n${JSON.stringify(context, null, 2)}\n\nSuggested focus: ${suggestedNextFocus ?? "none"}\n\nWrite the next best question.`,
   });
-
-  const textBlock = response.content.find((block) => block.type === "text");
-  const question =
-    textBlock?.type === "text" ? textBlock.text.trim().replace(/^["']|["']$/g, "") : "";
 
   if (!question) {
     return fallbackQuestion;
   }
 
-  const normalized = question.toLowerCase();
+  const cleaned = question.replace(/^["']|["']$/g, "");
+  const normalized = cleaned.toLowerCase();
   const isDuplicate = context.questionHistory.some(
     (asked) => asked.toLowerCase() === normalized
   );
 
-  return isDuplicate ? fallbackQuestion : question;
+  return isDuplicate ? fallbackQuestion : cleaned;
 }
 
 function buildFallbackQuestion(

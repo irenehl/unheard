@@ -68,7 +68,9 @@ npm run lint
 
 Ellas preserves undocumented women's stories across Latin America. This module is the capture engine: an AI-guided oral history interview that turns spoken memories into a structured narrative ready to publish.
 
-**Progressive context building** is the core mechanism. After each user response, Claude extracts names, places, themes, facts, and quotes into a growing `StoryContext`. The agent then generates the next best question based on what's missing — never repeating — until there's enough depth to write the story.
+**Progressive context building** is the core mechanism. After each user response, OpenAI extracts names, places, themes, facts, and quotes into a growing `StoryContext`. The agent then generates the next best question based on what's missing — never repeating — until there's enough depth to write the story.
+
+**Stack de IA:** VAPI orquesta la llamada, **ElevenLabs** sintetiza la voz del entrevistador, y **OpenAI** (`gpt-4o-mini` / `gpt-4o`) extrae contexto y escribe la narrativa final. ElevenLabs no ofrece API de razonamiento/texto para esas tareas — solo voz.
 
 ### Setup
 
@@ -85,7 +87,7 @@ npm run dev
 Required for the voice interview:
 
 - `NEXT_PUBLIC_VAPI_PUBLIC_KEY` and `NEXT_PUBLIC_VAPI_ASSISTANT_ID`
-- `ANTHROPIC_API_KEY` (context extraction + narrative generation)
+- `OPENAI_API_KEY` (context extraction + narrative generation — reuses the main Ellas key)
 - `ELEVENLABS_VOICE_ID` (warm female voice in the VAPI assistant)
 - `NEXT_PUBLIC_BASE_URL` (webhook URL base, e.g. `http://localhost:3000`)
 
@@ -104,4 +106,4 @@ Optional:
 
 ### End-to-end flow
 
-User speaks → VAPI transcribes → LLM calls `update_story_context` → webhook updates context with Claude → SSE pushes updates to `ProgressiveContext` → VAPI speaks the next question → when ready, agent ends call → `/api/generate-narrative` writes the portrait → result at `/interview/[sessionId]/result`.
+User speaks → VAPI transcribes → LLM calls `update_story_context` → webhook updates context with OpenAI → SSE pushes updates to `ProgressiveContext` → VAPI speaks the next question (ElevenLabs voice) → when ready, agent ends call → `/api/generate-narrative` writes the portrait → result at `/interview/[sessionId]/result`.

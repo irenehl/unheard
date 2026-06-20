@@ -1,12 +1,15 @@
-import { CLAUDE_SONNET, getAnthropicClient } from "@/lib/anthropic";
+import {
+  completeWithOpenAI,
+  OPENAI_NARRATIVE_MODEL,
+} from "@/lib/openai-client";
 import type { StoryContext } from "@/lib/story-context";
 
 export async function generateNarrative(context: StoryContext): Promise<string> {
-  const client = getAnthropicClient();
-
-  const narrativePrompt = `You are a literary journalist. Based on this oral history context, write a short narrative portrait (300-400 words) of the person described.
-
-Context: ${JSON.stringify(context)}
+  const narrative = await completeWithOpenAI({
+    model: OPENAI_NARRATIVE_MODEL,
+    maxTokens: 1200,
+    temperature: 0.7,
+    system: `You are a literary journalist. Based on oral history context, write a short narrative portrait (300-400 words) of the person described.
 
 Requirements:
 - Write in third person
@@ -15,21 +18,9 @@ Requirements:
 - Capture the era and place she lived in
 - End with something that makes clear why her story matters
 - Tone: warm but not sentimental. Respectful but not hagiographic.
-- Language: match the language of the quotes (Spanish or English)`;
-
-  if (!client) {
-    return buildFallbackNarrative(context);
-  }
-
-  const response = await client.messages.create({
-    model: CLAUDE_SONNET,
-    max_tokens: 1200,
-    temperature: 0.7,
-    messages: [{ role: "user", content: narrativePrompt }],
+- Language: match the language of the quotes (Spanish or English)`,
+    user: `Context: ${JSON.stringify(context)}`,
   });
-
-  const textBlock = response.content.find((block) => block.type === "text");
-  const narrative = textBlock?.type === "text" ? textBlock.text.trim() : "";
 
   if (!narrative) {
     return buildFallbackNarrative(context);
