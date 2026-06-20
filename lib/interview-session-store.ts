@@ -3,6 +3,7 @@ import {
   type StoryContext,
   type StoryContextUpdate,
 } from "@/lib/story-context";
+import { persistInterviewSession } from "@/lib/interview-session-persistence";
 
 type Listener = (update: StoryContextUpdate) => void;
 
@@ -16,7 +17,6 @@ type SessionRecord = {
 };
 
 declare global {
-  // eslint-disable-next-line no-var
   var __ellasInterviewSessions: Map<string, SessionRecord> | undefined;
 }
 
@@ -51,6 +51,15 @@ export function createInterviewSession(sessionId: string): StoryContextUpdate {
   return toUpdate(session);
 }
 
+export async function createInterviewSessionPersisted(
+  sessionId: string
+): Promise<StoryContextUpdate> {
+  const update = createInterviewSession(sessionId);
+  const session = sessions.get(sessionId);
+  await persistInterviewSession(sessionId, update, session?.createdAt);
+  return update;
+}
+
 export function getInterviewSession(
   sessionId: string
 ): StoryContextUpdate | null {
@@ -83,6 +92,17 @@ export function updateInterviewSession(
     listener(update);
   }
 
+  return update;
+}
+
+export async function updateInterviewSessionPersisted(
+  sessionId: string,
+  context: StoryContext,
+  readyForNarrative: boolean
+): Promise<StoryContextUpdate> {
+  const update = updateInterviewSession(sessionId, context, readyForNarrative);
+  const session = sessions.get(sessionId);
+  await persistInterviewSession(sessionId, update, session?.createdAt);
   return update;
 }
 

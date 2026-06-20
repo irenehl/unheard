@@ -14,7 +14,7 @@ import {
   getVapiPublicKey,
 } from "@/lib/vapi";
 
-type InterviewPhase = "intro" | "active" | "processing";
+type InterviewPhase = "intro" | "active" | "processing" | "error";
 
 type MicState = "idle" | "listening" | "speaking" | "processing";
 
@@ -43,11 +43,13 @@ export function InterviewSession() {
   const [micState, setMicState] = useState<MicState>("idle");
   const [status, setStatus] = useState("Lista para escuchar.");
   const [error, setError] = useState<string | null>(null);
+  const [callEnded, setCallEnded] = useState(false);
 
   const vapiRef = useRef<Vapi | null>(null);
   const readyRef = useRef(false);
   const contextRef = useRef(context);
   const callActiveRef = useRef(false);
+  const finalizingRef = useRef(false);
 
   const publicKey = getVapiPublicKey();
   const assistantId = getVapiAssistantId();
@@ -58,58 +60,70 @@ export function InterviewSession() {
   }, [context]);
 
   const finalizeInterview = useCallback(async (finalContext: StoryContext) => {
+    if (finalizingRef.current) {
+      return;
+    }
+
+    finalizingRef.current = true;
     setPhase("processing");
     setMicState("processing");
     setStatus("Escribiendo su historia...");
+    setError(null);
 
-    const response = await fetch("/api/generate-narrative", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sessionId,
-        context: finalContext,
-      }),
-    });
+    try {
+      const response = await fetch("/api/generate-narrative", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          context: finalContext,
+        }),
+      });
 
-    if (!response.ok) {
-      const payload = (await response.json()) as { error?: string };
-      throw new Error(payload.error ?? "No se pudo generar la narrativa");
-    }
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "No se pudo generar la narrativa");
+      }
 
-    const payload = (await response.json()) as {
-      storage: "convex" | "client";
-      story: {
-        sessionId: string;
-        narrative: string;
-        context: StoryContext;
-        subject: StoryContext["subject"];
-        createdAt: number;
-        published: boolean;
+      const payload = (await response.json()) as {
+        storage: "convex" | "client";
+        story: {
+          sessionId: string;
+          narrative: string;
+          context: StoryContext;
+          subject: StoryContext["subject"];
+          createdAt: number;
+          published: boolean;
+        };
       };
-    };
 
-    if (payload.storage === "client") {
       localStorage.setItem(
         `${LOCAL_STORY_PREFIX}${sessionId}`,
         JSON.stringify(payload.story)
       );
-    }
 
-    window.location.href = `/interview/${sessionId}/result`;
+      window.location.href = `/interview/${sessionId}/result`;
+    } catch (finalizeError) {
+      finalizingRef.current = false;
+      setPhase("error");
+      setMicState("idle");
+      setError(
+        finalizeError instanceof Error
+          ? finalizeError.message
+          : "Error al generar la narrativa"
+      );
+    }
   }, [sessionId]);
 
-  const handleContextUpdate = useCallback(
-    (update: StoryContextUpdate) => {
-      setContext(update.context);
-      setTurnCount(update.turnCount);
-      readyRef.current = update.readyForNarrative;
+  const handleContextUpdate = useCallback((update: StoryContextUpdate) => {
+    setContext(update.context);
+    setTurnCount(update.turnCount);
+    readyRef.current = update.readyForNarrative;
 
-      if (update.readyForNarrative) {
-        setStatus("Tenemos una historia hermosa. Cerrando entrevista...");
-      }
-    },
-    []
-  );
+    if (update.readyForNarrative) {
+      setStatus("Tenemos una historia hermosa. Cerrando entrevista...");
+    }
+  }, []);
 
   useEffect(() => {
     if (phase !== "active" || !sessionId) return;
@@ -122,30 +136,22 @@ export function InterviewSession() {
       try {
         const update = JSON.parse(event.data) as StoryContextUpdate;
         handleContextUpdate(update);
-
-        if (update.readyForNarrative && !callActiveRef.current) {
-          void finalizeInterview(update.context).catch((finalizeError) => {
-            setError(
-              finalizeError instanceof Error
-                ? finalizeError.message
-                : "Error al generar la narrativa"
-            );
-            setPhase("active");
-          });
-        }
       } catch {
         // Ignore malformed SSE payloads.
       }
     };
 
     source.onerror = () => {
-      setError("Se perdió la conexión en tiempo real. La entrevista continúa.");
+      setError((current) =>
+        current ??
+          "Se perdió la conexión en tiempo real. La entrevista continúa."
+      );
     };
 
     return () => {
       source.close();
     };
-  }, [phase, sessionId, handleContextUpdate, finalizeInterview]);
+  }, [phase, sessionId, handleContextUpdate]);
 
   useEffect(() => {
     if (!publicKey) return;
@@ -155,6 +161,7 @@ export function InterviewSession() {
 
     vapi.on("call-start", () => {
       callActiveRef.current = true;
+      setCallEnded(false);
       setMicState("listening");
       setStatus("Escuchando...");
       setError(null);
@@ -172,18 +179,11 @@ export function InterviewSession() {
 
     vapi.on("call-end", () => {
       callActiveRef.current = false;
+      setCallEnded(true);
       setMicState("processing");
 
       if (readyRef.current) {
-        void finalizeInterview(contextRef.current).catch((finalizeError) => {
-          setError(
-            finalizeError instanceof Error
-              ? finalizeError.message
-              : "Error al generar la narrativa"
-          );
-          setPhase("active");
-          setMicState("idle");
-        });
+        void finalizeInterview(contextRef.current);
       } else {
         setMicState("idle");
         setStatus("Llamada finalizada.");
@@ -202,6 +202,20 @@ export function InterviewSession() {
     };
   }, [publicKey, finalizeInterview]);
 
+  const resetToIntro = () => {
+    finalizingRef.current = false;
+    readyRef.current = false;
+    callActiveRef.current = false;
+    setSessionId("");
+    setContext(createEmptyStoryContext());
+    setTurnCount(0);
+    setMicState("idle");
+    setStatus("Lista para escuchar.");
+    setError(null);
+    setCallEnded(false);
+    setPhase("intro");
+  };
+
   const startInterview = async () => {
     if (!isConfigured) {
       setError(
@@ -215,8 +229,8 @@ export function InterviewSession() {
     setContext(createEmptyStoryContext());
     setTurnCount(0);
     readyRef.current = false;
+    finalizingRef.current = false;
     setError(null);
-    setPhase("active");
 
     const sessionResponse = await fetch("/api/interview/session", {
       method: "POST",
@@ -226,13 +240,20 @@ export function InterviewSession() {
 
     if (!sessionResponse.ok) {
       setError("No se pudo inicializar la sesión.");
-      setPhase("intro");
       return;
     }
 
-    await vapiRef.current?.start(assistantId!, {
-      metadata: { sessionId: nextSessionId },
-    });
+    setPhase("active");
+
+    try {
+      await vapiRef.current?.start(assistantId!, {
+        metadata: { sessionId: nextSessionId },
+      });
+    } catch (startError) {
+      console.error("VAPI start error:", startError);
+      setError("No se pudo iniciar la llamada de voz. Revisa permisos del micrófono.");
+      setPhase("intro");
+    }
   };
 
   const stopInterview = () => {
@@ -273,6 +294,29 @@ export function InterviewSession() {
     );
   }
 
+  if (phase === "error") {
+    return (
+      <section className="interview-intro">
+        <h1 className="interview-title">Algo salió mal</h1>
+        <p className="interview-error">{error ?? "No se pudo completar la entrevista."}</p>
+        <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
+          {readyRef.current && (
+            <button
+              type="button"
+              className="interview-start-btn"
+              onClick={() => void finalizeInterview(contextRef.current)}
+            >
+              Reintentar escritura
+            </button>
+          )}
+          <button type="button" className="interview-start-btn" onClick={resetToIntro}>
+            Volver al inicio
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="interview-active">
       <div className="interview-turn-counter">{turnCount} preguntas</div>
@@ -288,6 +332,11 @@ export function InterviewSession() {
         </button>
         <p className="interview-status">{status}</p>
         {error && <p className="interview-error">{error}</p>}
+        {callEnded && micState === "idle" && status === "Llamada finalizada." && (
+          <button type="button" className="interview-start-btn" onClick={resetToIntro}>
+            Nueva entrevista
+          </button>
+        )}
       </div>
       <ProgressiveContext
         sessionId={sessionId}

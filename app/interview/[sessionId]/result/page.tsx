@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { NarrativeResult } from "@/components/NarrativeResult";
-import type { StoryContext } from "@/lib/story-context";
 import { LOCAL_STORY_PREFIX, type StoredStory } from "@/lib/story-storage";
+import { parseStoryContext } from "@/lib/interview-session-persistence";
 
 type ResultPageProps = {
   params: Promise<{ sessionId: string }>;
@@ -41,7 +41,11 @@ export default function InterviewResultPage({ params }: ResultPageProps) {
 
         const local = localStorage.getItem(`${LOCAL_STORY_PREFIX}${sessionId}`);
         if (local) {
-          setStory(JSON.parse(local) as StoredStory);
+          const parsed = JSON.parse(local) as StoredStory;
+          setStory({
+            ...parsed,
+            context: parseStoryContext(parsed.context),
+          });
           return;
         }
 
@@ -77,7 +81,7 @@ export default function InterviewResultPage({ params }: ResultPageProps) {
       <NarrativeResult
         subjectName={story.subject.name}
         narrative={story.narrative}
-        context={story.context as StoryContext}
+        context={story.context}
       />
     </main>
   );

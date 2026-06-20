@@ -1,7 +1,8 @@
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "@/convex/_generated/api";
 import type { StoryContext } from "@/lib/story-context";
-import { getNormalizedConvexUrl } from "@/lib/convexUrl";
+import { parseStoryContext } from "@/lib/interview-session-persistence";
+import { getNormalizedConvexUrl, isConvexConfigured } from "@/lib/convexUrl";
 
 export type StoredStory = {
   sessionId: string;
@@ -11,10 +12,6 @@ export type StoredStory = {
   createdAt: number;
   published: boolean;
 };
-
-export function isConvexConfigured(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_CONVEX_URL?.trim());
-}
 
 function getConvexClient(): ConvexHttpClient | null {
   if (!isConvexConfigured()) {
@@ -62,7 +59,7 @@ export async function getStoryBySessionId(
         sessionId: story.sessionId,
         subject: story.subject,
         narrative: story.narrative,
-        context: story.context as StoryContext,
+        context: parseStoryContext(story.context),
         createdAt: story.createdAt,
         published: story.published,
       };

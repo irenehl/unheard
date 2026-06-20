@@ -75,4 +75,13 @@ export default defineSchema({
     createdAt: v.number(),
     published: v.boolean(),
   }).index("by_sessionId", ["sessionId"]),
+
+  interviewSessions: defineTable({
+    sessionId: v.string(),
+    context: v.any(),
+    turnCount: v.number(),
+    readyForNarrative: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_sessionId", ["sessionId"]),
 });

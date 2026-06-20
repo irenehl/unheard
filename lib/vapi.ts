@@ -91,6 +91,17 @@ export type VapiCallMetadata = {
   context?: StoryContext;
 };
 
+function readSessionId(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== "object") {
+    return null;
+  }
+
+  const sessionId = (metadata as Record<string, unknown>).sessionId;
+  return typeof sessionId === "string" && sessionId.length > 0
+    ? sessionId
+    : null;
+}
+
 export function extractSessionIdFromVapiMessage(message: {
   call?: {
     metadata?: Record<string, unknown>;
@@ -98,13 +109,18 @@ export function extractSessionIdFromVapiMessage(message: {
   };
   assistantOverrides?: { metadata?: Record<string, unknown> };
 }): string | null {
-  const metadata =
-    message.call?.metadata ??
-    message.call?.assistantOverrides?.metadata ??
-    message.assistantOverrides?.metadata;
+  const candidates = [
+    message.call?.metadata,
+    message.call?.assistantOverrides?.metadata,
+    message.assistantOverrides?.metadata,
+  ];
 
-  const sessionId = metadata?.sessionId;
-  return typeof sessionId === "string" && sessionId.length > 0
-    ? sessionId
-    : null;
+  for (const metadata of candidates) {
+    const sessionId = readSessionId(metadata);
+    if (sessionId) {
+      return sessionId;
+    }
+  }
+
+  return null;
 }

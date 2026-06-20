@@ -53,8 +53,8 @@ export function NarrativeResult({
         {subjectName ? `Historia de ${subjectName}` : "Historia recopilada"}
       </h1>
       <div className="narrative-body">
-        {narrative.split("\n\n").map((paragraph) => (
-          <p key={paragraph.slice(0, 24)} style={{ marginBottom: "1.2rem" }}>
+        {narrative.split("\n\n").map((paragraph, index) => (
+          <p key={`paragraph-${index}`} style={{ marginBottom: "1.2rem" }}>
             {paragraph}
           </p>
         ))}

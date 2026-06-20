@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createInterviewSession } from "@/lib/interview-session-store";
+import { createInterviewSessionPersisted } from "@/lib/interview-session-store";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const update = createInterviewSession(sessionId);
+    const update = await createInterviewSessionPersisted(sessionId);
     return NextResponse.json(update);
   } catch (error) {
     console.error("Create interview session error:", error);

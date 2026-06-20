@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processInterviewTurn } from "@/lib/context-builder";
 import {
-  createInterviewSession,
+  createInterviewSessionPersisted,
   getInterviewSession,
-  updateInterviewSession,
+  updateInterviewSessionPersisted,
 } from "@/lib/interview-session-store";
 import { extractSessionIdFromVapiMessage } from "@/lib/vapi";
 
@@ -26,6 +26,7 @@ type VapiWebhookBody = {
       metadata?: Record<string, unknown>;
       assistantOverrides?: { metadata?: Record<string, unknown> };
     };
+    assistantOverrides?: { metadata?: Record<string, unknown> };
   };
 };
 
@@ -57,7 +58,23 @@ function getToolName(toolCall: VapiToolCall): string {
   return toolCall.name ?? toolCall.function?.name ?? "";
 }
 
+function buildErrorResults(
+  toolCalls: VapiToolCall[],
+  error: string
+): { toolCallId: string; error: string }[] {
+  if (toolCalls.length === 0) {
+    return [{ toolCallId: "unknown", error }];
+  }
+
+  return toolCalls.map((toolCall) => ({
+    toolCallId: toolCall.id,
+    error,
+  }));
+}
+
 export async function POST(req: NextRequest) {
+  let toolCalls: VapiToolCall[] = [];
+
   try {
     const body = (await req.json()) as VapiWebhookBody;
     const message = body.message;
@@ -66,7 +83,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    const toolCalls = message.toolCallList ?? [];
+    toolCalls = message.toolCallList ?? [];
     const sessionId = extractSessionIdFromVapiMessage(message);
 
     const results = await Promise.all(
@@ -97,7 +114,10 @@ export async function POST(req: NextRequest) {
           };
         }
 
-        createInterviewSession(sessionId);
+        if (!getInterviewSession(sessionId)) {
+          await createInterviewSessionPersisted(sessionId);
+        }
+
         const existing = getInterviewSession(sessionId);
         const currentContext = existing?.context;
 
@@ -114,7 +134,7 @@ export async function POST(req: NextRequest) {
           args.suggestedNextFocus
         );
 
-        updateInterviewSession(sessionId, context, ready);
+        await updateInterviewSessionPersisted(sessionId, context, ready);
 
         return {
           toolCallId: toolCall.id,
@@ -127,12 +147,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("VAPI webhook error:", error);
     return NextResponse.json({
-      results: [
-        {
-          toolCallId: "unknown",
-          error: "Internal server error",
-        },
-      ],
+      results: buildErrorResults(toolCalls, "Internal server error"),
     });
   }
 }

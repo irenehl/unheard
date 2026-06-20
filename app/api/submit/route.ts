@@ -47,7 +47,9 @@ export async function POST(req: NextRequest) {
     const markdown = formData.get("markdown");
     const authorNameRaw = formData.get("authorName");
     const isAnonymous = formData.get("isAnonymous") === "true";
-    const authorName = parseOptionalField(authorNameRaw);
+    const authorName = isAnonymous
+      ? undefined
+      : parseOptionalField(authorNameRaw);
     const subjectName = parseOptionalField(formData.get("subjectName"));
     const subjectProfession = parseOptionalField(formData.get("subjectProfession"));
     const subjectCountry = parseOptionalField(formData.get("subjectCountry"));

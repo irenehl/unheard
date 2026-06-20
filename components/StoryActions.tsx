@@ -21,12 +21,24 @@ export function StoryDeleteButton({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [isPending, setIsPending] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function handleConfirm() {
     setIsPending(true);
+    setDeleteError(null);
     try {
-      await fetch(`/api/submit/${testimonyId}`, { method: "DELETE" });
+      const response = await fetch(`/api/submit/${testimonyId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        setDeleteError(payload?.error ?? "Error");
+        return;
+      }
       clarityTrack("story_delete");
+      setOpen(false);
       router.push(`/${locale}`);
     } finally {
       setIsPending(false);
@@ -48,9 +60,17 @@ export function StoryDeleteButton({
       <DeleteDialog
         open={open}
         onConfirm={handleConfirm}
-        onCancel={() => setOpen(false)}
+        onCancel={() => {
+          setOpen(false);
+          setDeleteError(null);
+        }}
         isPending={isPending}
       />
+      {deleteError && open && (
+        <p className="mt-2 text-xs text-destructive" role="alert">
+          {deleteError}
+        </p>
+      )}
     </>
   );
 }
