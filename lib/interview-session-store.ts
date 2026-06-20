@@ -1,0 +1,105 @@
+import {
+  createEmptyStoryContext,
+  type StoryContext,
+  type StoryContextUpdate,
+} from "@/lib/story-context";
+
+type Listener = (update: StoryContextUpdate) => void;
+
+type SessionRecord = {
+  sessionId: string;
+  context: StoryContext;
+  turnCount: number;
+  readyForNarrative: boolean;
+  listeners: Set<Listener>;
+  createdAt: number;
+};
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __ellasInterviewSessions: Map<string, SessionRecord> | undefined;
+}
+
+const sessions: Map<string, SessionRecord> =
+  globalThis.__ellasInterviewSessions ??
+  (globalThis.__ellasInterviewSessions = new Map());
+
+function toUpdate(session: SessionRecord): StoryContextUpdate {
+  return {
+    context: session.context,
+    turnCount: session.turnCount,
+    readyForNarrative: session.readyForNarrative,
+  };
+}
+
+export function createInterviewSession(sessionId: string): StoryContextUpdate {
+  const existing = sessions.get(sessionId);
+  if (existing) {
+    return toUpdate(existing);
+  }
+
+  const session: SessionRecord = {
+    sessionId,
+    context: createEmptyStoryContext(),
+    turnCount: 0,
+    readyForNarrative: false,
+    listeners: new Set(),
+    createdAt: Date.now(),
+  };
+
+  sessions.set(sessionId, session);
+  return toUpdate(session);
+}
+
+export function getInterviewSession(
+  sessionId: string
+): StoryContextUpdate | null {
+  const session = sessions.get(sessionId);
+  return session ? toUpdate(session) : null;
+}
+
+export function updateInterviewSession(
+  sessionId: string,
+  context: StoryContext,
+  readyForNarrative: boolean
+): StoryContextUpdate {
+  let session = sessions.get(sessionId);
+
+  if (!session) {
+    createInterviewSession(sessionId);
+    session = sessions.get(sessionId);
+  }
+
+  if (!session) {
+    throw new Error(`Failed to initialize session ${sessionId}`);
+  }
+
+  session.context = context;
+  session.turnCount = context.questionHistory.length;
+  session.readyForNarrative = readyForNarrative;
+
+  const update = toUpdate(session);
+  for (const listener of session.listeners) {
+    listener(update);
+  }
+
+  return update;
+}
+
+export function subscribeInterviewSession(
+  sessionId: string,
+  listener: Listener
+): () => void {
+  createInterviewSession(sessionId);
+  const session = sessions.get(sessionId);
+  if (!session) {
+    return () => undefined;
+  }
+
+  session.listeners.add(listener);
+  listener(toUpdate(session));
+
+  return () => {
+    session.listeners.delete(listener);
+  };
+}

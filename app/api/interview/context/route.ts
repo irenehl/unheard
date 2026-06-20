@@ -1,0 +1,49 @@
+import { NextRequest } from "next/server";
+import {
+  createInterviewSession,
+  subscribeInterviewSession,
+} from "@/lib/interview-session-store";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+export async function GET(req: NextRequest) {
+  const sessionId = req.nextUrl.searchParams.get("sessionId")?.trim();
+
+  if (!sessionId) {
+    return new Response("sessionId is required", { status: 400 });
+  }
+
+  createInterviewSession(sessionId);
+
+  const encoder = new TextEncoder();
+  let unsubscribe: (() => void) | null = null;
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+  const stream = new ReadableStream({
+    start(controller) {
+      const send = (payload: unknown) => {
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
+        );
+      };
+
+      unsubscribe = subscribeInterviewSession(sessionId, send);
+      heartbeat = setInterval(() => {
+        controller.enqueue(encoder.encode(": keepalive\n\n"));
+      }, 15000);
+    },
+    cancel() {
+      if (heartbeat) clearInterval(heartbeat);
+      unsubscribe?.();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}

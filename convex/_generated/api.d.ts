@@ -9,6 +9,7 @@
  */
 
 import type * as profiles from "../profiles.js";
+import type * as stories from "../stories.js";
 import type * as testimonies from "../testimonies.js";
 
 import type {
@@ -19,6 +20,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   profiles: typeof profiles;
+  stories: typeof stories;
   testimonies: typeof testimonies;
 }>;
 

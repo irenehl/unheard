@@ -60,4 +60,19 @@ export default defineSchema({
   })
     .index("by_status", ["status", "createdAt"])
     .index("by_submittedBy", ["submittedBy", "createdAt"]),
+
+  stories: defineTable({
+    sessionId: v.string(),
+    subject: v.object({
+      name: v.optional(v.string()),
+      relationship: v.optional(v.string()),
+      era: v.optional(v.string()),
+      location: v.optional(v.string()),
+      occupation: v.optional(v.string()),
+    }),
+    narrative: v.string(),
+    context: v.any(),
+    createdAt: v.number(),
+    published: v.boolean(),
+  }).index("by_sessionId", ["sessionId"]),
 });
