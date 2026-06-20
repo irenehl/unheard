@@ -7,3 +7,7 @@ export function getNormalizedConvexUrl(): string {
   // Convex clients append API paths; strip trailing slashes to avoid `//api/...`.
   return rawUrl.replace(/\/+$/, "");
 }
+
+export function isConvexConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_CONVEX_URL?.trim());
+}

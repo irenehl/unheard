@@ -63,3 +63,47 @@ npm run lint
 - Story view/edit/delete (owner and non-owner behavior)
 - Admin moderation (remove/restore)
 - Locale switching (`es`/`en`)
+
+## Voice Agent — Oral History Collector
+
+Ellas preserves undocumented women's stories across Latin America. This module is the capture engine: an AI-guided oral history interview that turns spoken memories into a structured narrative ready to publish.
+
+**Progressive context building** is the core mechanism. After each user response, OpenAI extracts names, places, themes, facts, and quotes into a growing `StoryContext`. The agent then generates the next best question based on what's missing — never repeating — until there's enough depth to write the story.
+
+**Stack de IA:** VAPI orquesta la llamada, **ElevenLabs** sintetiza la voz del entrevistador, y **OpenAI** (`gpt-4o-mini` / `gpt-4o`) extrae contexto y escribe la narrativa final. ElevenLabs no ofrece API de razonamiento/texto para esas tareas — solo voz.
+
+### Setup
+
+1. Add voice agent variables to `.env.local` (see `.env.example`).
+2. Install dependencies and run the app:
+
+```bash
+npm install
+npm run dev
+```
+
+3. Open [http://localhost:3000/interview](http://localhost:3000/interview).
+
+Required for the voice interview:
+
+- `NEXT_PUBLIC_VAPI_PUBLIC_KEY` and `NEXT_PUBLIC_VAPI_ASSISTANT_ID`
+- `OPENAI_API_KEY` (context extraction + narrative generation — reuses the main Ellas key)
+- `ELEVENLABS_VOICE_ID` (warm female voice in the VAPI assistant)
+- `NEXT_PUBLIC_BASE_URL` (webhook URL base, e.g. `http://localhost:3000`)
+
+Optional:
+
+- `NEXT_PUBLIC_CONVEX_URL` — saves generated stories to Convex. Without it, the demo falls back to `localStorage`.
+
+### Connect VAPI
+
+1. Create an assistant in the [VAPI dashboard](https://dashboard.vapi.ai) using the config exported from `lib/vapi.ts` (`buildAssistantConfig()`).
+2. Add the custom tool `update_story_context` with server URL:
+   - Local: use a tunnel (ngrok/cloudflared) pointing to `/api/vapi-webhook`
+   - Production: `https://your-domain.com/api/vapi-webhook`
+3. Set the assistant system prompt and ElevenLabs voice from `lib/vapi.ts`.
+4. Copy the assistant ID to `NEXT_PUBLIC_VAPI_ASSISTANT_ID`.
+
+### End-to-end flow
+
+User speaks → VAPI transcribes → LLM calls `update_story_context` → webhook updates context with OpenAI → SSE pushes updates to `ProgressiveContext` → VAPI speaks the next question (ElevenLabs voice) → when ready, agent ends call → `/api/generate-narrative` writes the portrait → result at `/interview/[sessionId]/result`.

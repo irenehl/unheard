@@ -20,6 +20,14 @@ export default clerkMiddleware(async (auth, req) => {
     return;
   }
 
+  // Voice agent interview module runs outside locale-prefixed routes.
+  if (
+    req.nextUrl.pathname === "/interview" ||
+    req.nextUrl.pathname.startsWith("/interview/")
+  ) {
+    return;
+  }
+
   if (isAdminRoute(req)) {
     const { sessionClaims } = await auth();
     const role = (sessionClaims?.metadata as { role?: string } | undefined)
