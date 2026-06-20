@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processInterviewTurn } from "@/lib/context-builder";
 import {
-  createInterviewSessionPersisted,
+  ensureInterviewSessionHydrated,
   getInterviewSession,
   updateInterviewSessionPersisted,
 } from "@/lib/interview-session-store";
@@ -114,9 +114,7 @@ export async function POST(req: NextRequest) {
           };
         }
 
-        if (!getInterviewSession(sessionId)) {
-          await createInterviewSessionPersisted(sessionId);
-        }
+        await ensureInterviewSessionHydrated(sessionId);
 
         const existing = getInterviewSession(sessionId);
         const currentContext = existing?.context;

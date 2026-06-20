@@ -3,7 +3,7 @@ import {
   type StoryContext,
   type StoryContextUpdate,
 } from "@/lib/story-context";
-import { persistInterviewSession } from "@/lib/interview-session-persistence";
+import { persistInterviewSession, loadInterviewSession } from "@/lib/interview-session-persistence";
 
 type Listener = (update: StoryContextUpdate) => void;
 
@@ -51,10 +51,30 @@ export function createInterviewSession(sessionId: string): StoryContextUpdate {
   return toUpdate(session);
 }
 
+export async function ensureInterviewSessionHydrated(
+  sessionId: string
+): Promise<StoryContextUpdate> {
+  const existing = getInterviewSession(sessionId);
+  if (existing) {
+    return existing;
+  }
+
+  const remote = await loadInterviewSession(sessionId);
+  if (remote) {
+    return updateInterviewSession(
+      sessionId,
+      remote.context,
+      remote.readyForNarrative
+    );
+  }
+
+  return createInterviewSession(sessionId);
+}
+
 export async function createInterviewSessionPersisted(
   sessionId: string
 ): Promise<StoryContextUpdate> {
-  const update = createInterviewSession(sessionId);
+  const update = await ensureInterviewSessionHydrated(sessionId);
   const session = sessions.get(sessionId);
   await persistInterviewSession(sessionId, update, session?.createdAt);
   return update;

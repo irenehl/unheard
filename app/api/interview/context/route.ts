@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import {
   createInterviewSession,
   subscribeInterviewSession,
+  updateInterviewSession,
 } from "@/lib/interview-session-store";
 import { loadInterviewSession } from "@/lib/interview-session-persistence";
 import { isConvexConfigured } from "@/lib/convexUrl";
@@ -19,6 +20,15 @@ export async function GET(req: NextRequest) {
   }
 
   createInterviewSession(sessionId);
+
+  const remote = await loadInterviewSession(sessionId);
+  if (remote) {
+    updateInterviewSession(
+      sessionId,
+      remote.context,
+      remote.readyForNarrative
+    );
+  }
 
   const encoder = new TextEncoder();
   let unsubscribe: (() => void) | null = null;
